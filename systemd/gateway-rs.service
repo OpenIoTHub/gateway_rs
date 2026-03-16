@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenIoTHub Gateway (Rust)
+After=network.target
+
+[Service]
+Type=simple
+User=nobody
+Restart=on-failure
+RestartSec=5s
+ExecStart=/usr/local/bin/gateway-rs -c /etc/gateway-go/gateway-go.yaml
+
+[Install]
+WantedBy=multi-user.target

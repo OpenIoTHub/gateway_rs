@@ -10,6 +10,12 @@ pub struct GatewayManager {
     sessions: Arc<RwLock<HashMap<String, Arc<ServerSession>>>>,
 }
 
+impl Default for GatewayManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GatewayManager {
     pub fn new() -> Self {
         Self {
@@ -57,13 +63,11 @@ impl GatewayManager {
 
     pub async fn get_login_info(&self) -> Result<(String, String)> {
         let sessions = self.sessions.read().await;
-        if sessions.is_empty() {
-            anyhow::bail!("not logged in");
+        if let Some((key, sess)) = sessions.iter().next() {
+            Ok((key.clone(), sess.host().to_string()))
+        } else {
+            anyhow::bail!("not logged in")
         }
-        for (key, sess) in sessions.iter() {
-            return Ok((key.clone(), sess.host().to_string()));
-        }
-        anyhow::bail!("no active session found")
     }
 }
 

@@ -1,6 +1,8 @@
+use crate::config;
 use crate::models::*;
 use crate::netservice::{conn, login, service};
 use crate::protocol;
+use crate::services::gateway_manager::get_gateway_manager;
 use anyhow::Result;
 use std::future::Future;
 use std::pin::Pin;
@@ -91,6 +93,22 @@ pub fn handle_stream_boxed(
             }
             Message::DeleteGatewayJwt(_) => {
                 drop(stream);
+                if let Some(ref tm) = _token_model {
+                    let run_id = tm.run_id.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = get_gateway_manager().del_server(&run_id).await {
+                            tracing::warn!("del server on DeleteGatewayJwt: {}", e);
+                        }
+                        {
+                            let mut cfg = config::get_config().write().await;
+                            cfg.loginwithtokenmap.remove(&run_id);
+                        }
+                        if let Err(e) = config::save_config().await {
+                            tracing::error!("save config after DeleteGatewayJwt: {}", e);
+                        }
+                        tracing::info!("gateway jwt deleted for runId: {}", run_id);
+                    });
+                }
             }
             other => {
                 tracing::warn!("unknown message type: {:?}", other);

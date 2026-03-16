@@ -123,11 +123,11 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     use russh::client;
+    use russh::keys::ssh_key;
     use std::sync::Arc;
 
     struct SshHandler;
 
-    #[async_trait::async_trait]
     impl client::Handler for SshHandler {
         type Error = anyhow::Error;
 
@@ -143,7 +143,8 @@ where
     let addr = (ip.to_string(), port);
     let mut session = client::connect(config, addr, SshHandler).await?;
 
-    if !session.authenticate_password(username, password).await? {
+    let auth_result = session.authenticate_password(username, password).await?;
+    if !auth_result.success() {
         anyhow::bail!("SSH authentication failed for user {}", username);
     }
 
@@ -272,9 +273,7 @@ impl AsyncRead for WsCompat {
                 cx.waker().wake_by_ref();
                 Poll::Pending
             }
-            Poll::Ready(Some(Err(e))) => {
-                Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e)))
-            }
+            Poll::Ready(Some(Err(e))) => Poll::Ready(Err(std::io::Error::other(e))),
             Poll::Ready(None) => Poll::Ready(Ok(())),
             Poll::Pending => Poll::Pending,
         }
@@ -293,12 +292,10 @@ impl AsyncWrite for WsCompat {
                 let msg = WsMessage::Binary(buf.to_vec().into());
                 match <SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, WsMessage> as Sink<WsMessage>>::start_send(Pin::new(&mut this.sink), msg) {
                     Ok(()) => Poll::Ready(Ok(buf.len())),
-                    Err(e) => Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e))),
+                    Err(e) => Poll::Ready(Err(std::io::Error::other(e))),
                 }
             }
-            Poll::Ready(Err(e)) => {
-                Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e)))
-            }
+            Poll::Ready(Err(e)) => Poll::Ready(Err(std::io::Error::other(e))),
             Poll::Pending => Poll::Pending,
         }
     }
@@ -310,9 +307,7 @@ impl AsyncWrite for WsCompat {
         let this = &mut *self;
         match <SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, WsMessage> as Sink<WsMessage>>::poll_flush(Pin::new(&mut this.sink), cx) {
             Poll::Ready(Ok(())) => Poll::Ready(Ok(())),
-            Poll::Ready(Err(e)) => {
-                Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e)))
-            }
+            Poll::Ready(Err(e)) => Poll::Ready(Err(std::io::Error::other(e))),
             Poll::Pending => Poll::Pending,
         }
     }
@@ -324,9 +319,7 @@ impl AsyncWrite for WsCompat {
         let this = &mut *self;
         match <SplitSink<WebSocketStream<MaybeTlsStream<TcpStream>>, WsMessage> as Sink<WsMessage>>::poll_close(Pin::new(&mut this.sink), cx) {
             Poll::Ready(Ok(())) => Poll::Ready(Ok(())),
-            Poll::Ready(Err(e)) => {
-                Poll::Ready(Err(std::io::Error::new(std::io::ErrorKind::Other, e)))
-            }
+            Poll::Ready(Err(e)) => Poll::Ready(Err(std::io::Error::other(e))),
             Poll::Pending => Poll::Pending,
         }
     }

@@ -2,11 +2,16 @@
 name = "gateway-rs"
 version = "0.1.0"
 edition = "2021"
-description = "OpenIoTHub Gateway - Rust implementation"
+description = "OpenIoTHub Gateway - Rust implementation for NAT traversal and remote control"
 license = "MIT"
 repository = "https://github.com/OpenIoTHub/gateway-rs"
+homepage = "https://github.com/OpenIoTHub"
+documentation = "https://docs.iothub.cloud"
+authors = ["Farry <newfarry@126.com>"]
+readme = "README.md"
 keywords = ["iot", "gateway", "nat", "remote-control"]
 categories = ["network-programming"]
+rust-version = "1.75"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -56,12 +61,14 @@ hostname = "0.4"
 bollard = { version = "0.18", optional = true }
 tokio-serial = { version = "5", optional = true }
 russh = { version = "0.56", default-features = false, features = ["ring"], optional = true }
+tun-rs = { version = "2", features = ["async", "tokio"], optional = true }
 
 [build-dependencies]
 tonic-build = "0.12"
 
 [features]
-default = ["docker", "ssh"]
+default = ["docker", "ssh", "tuntap"]
 docker = ["dep:bollard"]
 serial = ["dep:tokio-serial"]
 ssh = ["dep:russh"]
+tuntap = ["dep:tun-rs"]

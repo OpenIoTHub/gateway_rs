@@ -9,30 +9,9 @@ fn get_services_store() -> &'static Arc<RwLock<Vec<MDNSResult>>> {
     REGISTERED_SERVICES.get_or_init(|| Arc::new(RwLock::new(Vec::new())))
 }
 
-pub async fn register_service(
-    instance: &str,
-    service: &str,
-    domain: &str,
-    hostname: &str,
-    port: u16,
-    text: Vec<String>,
-    ttl: u32,
-    addr_ipv4: Vec<String>,
-    addr_ipv6: Vec<String>,
-) {
-    let result = MDNSResult {
-        instance: instance.to_string(),
-        service: service.to_string(),
-        domain: domain.to_string(),
-        host_name: hostname.to_string(),
-        port,
-        text,
-        ttl,
-        addr_ipv4,
-        addr_ipv6,
-    };
+pub async fn register_service(entry: MDNSResult) {
     let mut services = get_services_store().write().await;
-    services.push(result);
+    services.push(entry);
 }
 
 pub async fn get_registered_services() -> Vec<MDNSResult> {

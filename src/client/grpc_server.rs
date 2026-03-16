@@ -67,15 +67,13 @@ impl GatewayLoginManager for LoginManagerService {
             }));
         }
 
-        // Save token to config
         {
             let mut cfg = get_config().write().await;
             cfg.loginwithtokenmap
                 .insert(token_model.run_id.clone(), token_value);
-            let config_path = config::default_config_file_path();
-            if let Err(e) = config::write_config_file(&cfg, &config_path) {
-                tracing::error!("save config failed: {}", e);
-            }
+        }
+        if let Err(e) = config::save_config().await {
+            tracing::error!("save config failed: {}", e);
         }
 
         Ok(Response::new(LoginResponse {
@@ -93,7 +91,7 @@ pub async fn start_grpc() {
     use crate::client::mdns_register;
 
     let addr = format!("0.0.0.0:{}", GRPC_PORT).parse().unwrap();
-    let service = LoginManagerService::default();
+    let service = LoginManagerService;
 
     tracing::info!("gRPC listening on port: {}", GRPC_PORT);
 

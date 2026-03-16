@@ -65,7 +65,7 @@ async fn main() {
 
     let config_path = cli
         .config
-        .unwrap_or_else(|| config::default_config_file_path());
+        .unwrap_or_else(config::default_config_file_path);
 
     client::grpc_server::IS_LIBRARY.store(false, std::sync::atomic::Ordering::Relaxed);
 

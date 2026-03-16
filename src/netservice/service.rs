@@ -12,15 +12,11 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     match service.r#type.as_str() {
-        "tap" | "tun" => {
-            tracing::warn!("TUN/TAP not implemented in Rust version yet");
-            let resp = Message::JsonResponse(JsonResponse {
-                code: 1,
-                msg: "Failed".to_string(),
-                result: "TUN/TAP not supported in gateway-rs".to_string(),
-            });
-            protocol::write_msg(&mut stream, &resp).await?;
-            Ok(())
+        "tap" => {
+            new_tap(stream, service).await
+        }
+        "tun" => {
+            new_tun(stream, service).await
         }
         "mDNSFind" => find_all_mdns(stream, service).await,
         "scanPort" => scan_port(stream, service).await,
@@ -100,40 +96,38 @@ where
             break;
         }
         let recv = receiver.clone();
-        match tokio::task::spawn_blocking(move || {
-            recv.recv_timeout(std::time::Duration::from_millis(100))
-        })
-        .await
+        if let Ok(Ok(mdns_sd::ServiceEvent::ServiceResolved(info))) =
+            tokio::task::spawn_blocking(move || {
+                recv.recv_timeout(std::time::Duration::from_millis(100))
+            })
+            .await
         {
-            Ok(Ok(mdns_sd::ServiceEvent::ServiceResolved(info))) => {
-                let ipv4: Vec<String> = info
-                    .get_addresses_v4()
+            let ipv4: Vec<String> = info
+                .get_addresses_v4()
+                .iter()
+                .map(|a| a.to_string())
+                .collect();
+            let ipv6: Vec<String> = info
+                .get_addresses()
+                .iter()
+                .filter(|a| a.is_ipv6())
+                .map(|a| a.to_string())
+                .collect();
+            results.push(MDNSResult {
+                instance: info.get_fullname().to_string(),
+                service: info.get_type().to_string(),
+                domain: "local".to_string(),
+                host_name: info.get_hostname().to_string(),
+                port: info.get_port(),
+                text: info
+                    .get_properties()
                     .iter()
-                    .map(|a| a.to_string())
-                    .collect();
-                let ipv6: Vec<String> = info
-                    .get_addresses()
-                    .iter()
-                    .filter(|a| a.is_ipv6())
-                    .map(|a| a.to_string())
-                    .collect();
-                results.push(MDNSResult {
-                    instance: info.get_fullname().to_string(),
-                    service: info.get_type().to_string(),
-                    domain: "local".to_string(),
-                    host_name: info.get_hostname().to_string(),
-                    port: info.get_port(),
-                    text: info
-                        .get_properties()
-                        .iter()
-                        .map(|p| format!("{}={}", p.key(), p.val_str()))
-                        .collect(),
-                    ttl: 0,
-                    addr_ipv4: ipv4,
-                    addr_ipv6: ipv6,
-                });
-            }
-            _ => {}
+                    .map(|p| format!("{}={}", p.key(), p.val_str()))
+                    .collect(),
+                ttl: 0,
+                addr_ipv4: ipv4,
+                addr_ipv6: ipv6,
+            });
         }
     }
     let _ = mdns.shutdown();
@@ -243,17 +237,12 @@ where
     let host_owned = host.to_string();
     let recv_task = tokio::spawn(async move {
         let mut buf = vec![0u8; 2048];
-        loop {
-            match udp_recv.recv_from(&mut buf).await {
-                Ok((n, _)) => {
-                    if tokio::io::AsyncWriteExt::write_all(&mut stream_write, &buf[..n])
-                        .await
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-                Err(_) => break,
+        while let Ok((n, _)) = udp_recv.recv_from(&mut buf).await {
+            if tokio::io::AsyncWriteExt::write_all(&mut stream_write, &buf[..n])
+                .await
+                .is_err()
+            {
+                break;
             }
         }
     });
@@ -282,23 +271,56 @@ async fn get_system_status<S>(mut stream: S, _service: &NewService) -> Result<()
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    #[cfg(not(target_os = "ios"))]
+    {
+        get_system_status_full(&mut stream).await
+    }
+    #[cfg(target_os = "ios")]
+    {
+        get_system_status_stub(&mut stream).await
+    }
+}
+
+#[cfg(target_os = "ios")]
+async fn get_system_status_stub<S>(stream: &mut S) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut stat_map = serde_json::Map::new();
+    stat_map.insert("code".into(), serde_json::json!(1));
+    stat_map.insert("message".into(), serde_json::json!("failed"));
+    let rst_bytes = serde_json::to_string(&stat_map)?;
+    let resp = Message::JsonResponse(JsonResponse {
+        code: 1,
+        msg: "Success".to_string(),
+        result: rst_bytes,
+    });
+    protocol::write_msg(stream, &resp).await?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "ios"))]
+async fn get_system_status_full<S>(stream: &mut S) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     use sysinfo::System;
     let mut sys = System::new_all();
     sys.refresh_all();
 
     let mut stat_map = serde_json::Map::new();
 
-    // Host info
     let mut host_map = serde_json::Map::new();
     host_map.insert("uptime".into(), serde_json::json!(System::uptime()));
     host_map.insert("bootTime".into(), serde_json::json!(System::boot_time()));
+    host_map.insert("procs".into(), serde_json::json!(sys.processes().len()));
     host_map.insert(
         "os".into(),
         serde_json::json!(System::name().unwrap_or_default()),
     );
     host_map.insert(
         "platform".into(),
-        serde_json::json!(System::os_version().unwrap_or_default()),
+        serde_json::json!(System::long_os_version().unwrap_or_default()),
     );
     host_map.insert(
         "platformVersion".into(),
@@ -310,11 +332,10 @@ where
     );
     host_map.insert(
         "kernelArch".into(),
-        serde_json::json!(std::env::consts::ARCH),
+        serde_json::json!(System::cpu_arch()),
     );
     stat_map.insert("hosts".into(), serde_json::Value::Object(host_map));
 
-    // Memory info
     let mut mem_map = serde_json::Map::new();
     mem_map.insert("total".into(), serde_json::json!(sys.total_memory()));
     mem_map.insert(
@@ -329,24 +350,28 @@ where
         0.0
     };
     mem_map.insert("usedPercent".into(), serde_json::json!(used_pct));
+    mem_map.insert("buffers".into(), serde_json::json!(0));
+    mem_map.insert("shared".into(), serde_json::json!(0));
+    mem_map.insert("cached".into(), serde_json::json!(0));
     stat_map.insert("mems".into(), serde_json::Value::Object(mem_map));
 
-    // CPU info
-    let cpus: Vec<serde_json::Value> = sys
-        .cpus()
-        .iter()
+    let mut seen_models = std::collections::HashMap::<String, usize>::new();
+    for cpu in sys.cpus() {
+        *seen_models.entry(cpu.brand().to_string()).or_insert(0) += 1;
+    }
+    let cpus: Vec<serde_json::Value> = seen_models
+        .into_iter()
         .enumerate()
-        .map(|(i, cpu)| {
+        .map(|(i, (model, cores))| {
             serde_json::json!({
                 "cpu": i + 1,
-                "cores": 1,
-                "modelName": cpu.brand(),
+                "cores": cores,
+                "modelName": model,
             })
         })
         .collect();
     stat_map.insert("cpus".into(), serde_json::Value::Array(cpus));
 
-    // Network IO
     let networks = sysinfo::Networks::new_with_refreshed_list();
     let ios: Vec<serde_json::Value> = networks
         .iter()
@@ -362,14 +387,13 @@ where
         .collect();
     stat_map.insert("ios".into(), serde_json::Value::Array(ios));
 
-    // Disk info
     let disks = sysinfo::Disks::new_with_refreshed_list();
     let disk_arr: Vec<serde_json::Value> = disks
         .iter()
         .map(|disk| {
             let total = disk.total_space();
-            let available = disk.available_space();
-            let used = total.saturating_sub(available);
+            let free = disk.available_space();
+            let used = total.saturating_sub(free);
             let used_pct = if total > 0 {
                 (used as f64 / total as f64) * 100.0
             } else {
@@ -378,7 +402,7 @@ where
             serde_json::json!({
                 "disk": disk.mount_point().to_string_lossy(),
                 "total": total,
-                "free": available,
+                "free": free,
                 "used": used,
                 "usedPercent": used_pct,
             })
@@ -395,7 +419,7 @@ where
         msg: "Success".to_string(),
         result: rst_bytes,
     });
-    protocol::write_msg(&mut stream, &resp).await?;
+    protocol::write_msg(stream, &resp).await?;
     Ok(())
 }
 
@@ -437,4 +461,110 @@ async fn get_public_ipv6() -> Option<String> {
         }
         Err(_) => None,
     }
+}
+
+// ======================== TUN/TAP ========================
+
+#[cfg(feature = "tuntap")]
+async fn new_tap<S>(stream: S, _service: &NewService) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let device = tun_rs::DeviceBuilder::new()
+        .ipv4("192.168.69.1", "255.255.255.0", None)
+        .build_async()?;
+
+    tracing::info!("TAP interface created");
+
+    tun_device_bridge(stream, device).await
+}
+
+#[cfg(feature = "tuntap")]
+async fn new_tun<S>(stream: S, _service: &NewService) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let device = tun_rs::DeviceBuilder::new()
+        .ipv4("10.0.0.1", "255.255.255.0", None)
+        .build_async()?;
+
+    tracing::info!("TUN interface created");
+
+    tun_device_bridge(stream, device).await
+}
+
+#[cfg(feature = "tuntap")]
+async fn tun_device_bridge<S>(stream: S, device: tun_rs::AsyncDevice) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let device = std::sync::Arc::new(device);
+    let dev_send = device.clone();
+    let dev_recv = device;
+
+    let (mut stream_read, mut stream_write) = tokio::io::split(stream);
+
+    let to_dev = tokio::spawn(async move {
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = match tokio::io::AsyncReadExt::read(&mut stream_read, &mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            if dev_send.send(&buf[..n]).await.is_err() {
+                break;
+            }
+        }
+    });
+
+    let from_dev = tokio::spawn(async move {
+        let mut buf = vec![0u8; 65536];
+        loop {
+            let n = match dev_recv.recv(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(_) => break,
+            };
+            if tokio::io::AsyncWriteExt::write_all(&mut stream_write, &buf[..n])
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    tokio::select! {
+        _ = to_dev => {},
+        _ = from_dev => {},
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "tuntap"))]
+async fn new_tap<S>(mut stream: S, _service: &NewService) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let resp = Message::JsonResponse(JsonResponse {
+        code: 1,
+        msg: "Failed".to_string(),
+        result: "TUN/TAP not compiled (enable 'tuntap' feature)".to_string(),
+    });
+    protocol::write_msg(&mut stream, &resp).await?;
+    Ok(())
+}
+
+#[cfg(not(feature = "tuntap"))]
+async fn new_tun<S>(mut stream: S, _service: &NewService) -> Result<()>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let resp = Message::JsonResponse(JsonResponse {
+        code: 1,
+        msg: "Failed".to_string(),
+        result: "TUN/TAP not compiled (enable 'tuntap' feature)".to_string(),
+    });
+    protocol::write_msg(&mut stream, &resp).await?;
+    Ok(())
 }

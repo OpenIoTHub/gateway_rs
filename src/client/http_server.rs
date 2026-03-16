@@ -1,4 +1,5 @@
 use crate::config::get_config;
+use crate::models::MDNSResult;
 use crate::register;
 use crate::services::http_handler;
 use axum::{routing::get, Router};
@@ -10,23 +11,22 @@ pub async fn start_http() {
         cfg.http_service_port
     };
 
-    // Register mDNS for HTTP service
     let id = format!("gateway-rs@{}", uuid::Uuid::new_v4());
-    register::register_service(
-        "localhost-gateway-rs",
-        "_http._tcp",
-        "local",
-        "localhost",
+    register::register_service(MDNSResult {
+        instance: "localhost-gateway-rs".to_string(),
+        service: "_http._tcp".to_string(),
+        domain: "local".to_string(),
+        host_name: "localhost".to_string(),
         port,
-        vec![
+        text: vec![
             "name=gateway-rs".to_string(),
             format!("id={}", id),
             "home-page=https://github.com/OpenIoTHub/gateway-rs".to_string(),
         ],
-        0,
-        vec!["127.0.0.1".to_string()],
-        vec![],
-    )
+        ttl: 0,
+        addr_ipv4: vec!["127.0.0.1".to_string()],
+        addr_ipv6: vec![],
+    })
     .await;
 
     let app = Router::new()

@@ -20,12 +20,12 @@ pub async fn get_containers_services() -> Result<Vec<MDNSResult>> {
         let mut port: u16 = 0;
         if let Some(ports) = &container.ports {
             for port_info in ports {
-                let is_tcp = port_info.typ.as_ref().map_or(false, |t| {
+                let is_tcp = port_info.typ.as_ref().is_some_and(|t| {
                     format!("{:?}", t).to_lowercase().contains("tcp")
                 });
                 if is_tcp {
                     if let Some(public_port) = port_info.public_port {
-                        port = public_port as u16;
+                        port = public_port;
                     }
                 }
             }

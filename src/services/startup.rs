@@ -18,6 +18,8 @@ pub async fn start_with_token(token: &str) {
 pub async fn start_with_config_file(config_path: &str) {
     tracing::info!("config file: {}", config_path);
 
+    config::set_config_path(config_path).await;
+
     let gateway_config = match config::read_config_file(config_path) {
         Ok(c) => c,
         Err(e) => {
@@ -26,13 +28,11 @@ pub async fn start_with_config_file(config_path: &str) {
         }
     };
 
-    // Update global config
     {
         let mut cfg = get_config().write().await;
         *cfg = gateway_config;
     }
 
-    // Ensure UUID is valid
     {
         let mut cfg = get_config().write().await;
         if cfg.gatewayuuid.len() < 35 {
@@ -68,7 +68,7 @@ pub async fn start_with_config_file(config_path: &str) {
         cfg.loginwithtokenmap.clone()
     };
 
-    for (_run_id, token) in &token_map {
+    for token in token_map.values() {
         if let Err(e) = get_gateway_manager().add_server(token).await {
             tracing::error!("add server failed: {}", e);
             continue;

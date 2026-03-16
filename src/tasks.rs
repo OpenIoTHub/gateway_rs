@@ -1,5 +1,5 @@
 use crate::chans;
-use crate::models::{JsonResponse, Message};
+use crate::models::{self, JsonResponse, Message};
 use crate::netservice::handle;
 use crate::protocol;
 use std::sync::atomic::Ordering;
@@ -103,23 +103,44 @@ async fn ipv6_server_task() {
 }
 
 async fn ipv6_client_handle(tcp: TcpStream) {
-    // Read and validate first message via a split approach
     let (read_half, write_half) = tcp.into_split();
     let mut reader = tokio::io::BufReader::new(read_half);
-    match protocol::read_msg(&mut reader).await {
-        Ok(_raw_msg) => {
-            // TODO: validate token/RunId
+    let token_str = match protocol::read_msg(&mut reader).await {
+        Ok(raw_msg) => {
+            extract_token_from_msg(&raw_msg)
         }
         Err(e) => {
             tracing::error!("IPv6 read message failed: {}", e);
             return;
         }
+    };
+
+    if let Some(ref t) = token_str {
+        if let Err(e) = models::decode_unverified_token(t) {
+            tracing::warn!("IPv6 invalid token: {}", e);
+        }
     }
+
     let read_half = reader.into_inner();
     let tcp = read_half.reunite(write_half).unwrap();
 
     let connection = Connection::new(tcp.compat(), Config::default(), Mode::Server);
 
     tracing::info!("IPv6 server session created");
-    handle::handle_yamux_session(connection, String::new()).await;
+    handle::handle_yamux_session(connection, token_str.unwrap_or_default()).await;
+}
+
+fn extract_token_from_msg(msg: &Message) -> Option<String> {
+    match msg {
+        Message::JsonResponse(r) => {
+            if !r.result.is_empty() {
+                Some(r.result.clone())
+            } else {
+                None
+            }
+        }
+        Message::GatewayLogin(l) => Some(l.token.clone()),
+        Message::GatewayWorkConn(w) => Some(w.secret.clone()),
+        _ => None,
+    }
 }

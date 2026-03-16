@@ -38,10 +38,9 @@ pub async fn auto_login_and_display_qr_code() -> Result<()> {
         let mut cfg = get_config().write().await;
         cfg.loginwithtokenmap
             .insert(run_id.clone(), pair.gateway_jwt.clone());
-        let config_path = config::default_config_file_path();
-        if let Err(e) = config::write_config_file(&cfg, &config_path) {
-            tracing::error!("save config failed: {}", e);
-        }
+    }
+    if let Err(e) = config::save_config().await {
+        tracing::error!("save config failed: {}", e);
     }
 
     qr::display_qr_code_by_id(&run_id, &host)?;
