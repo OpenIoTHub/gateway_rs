@@ -190,18 +190,42 @@ where
 }
 
 #[cfg(feature = "serial")]
-pub async fn join_serial_port<S>(stream: S, port_name: &str, baud_rate: u32) -> Result<()>
+pub async fn join_serial_port<S>(stream: S, opts: &crate::models::ConnectSerialPort) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let builder = tokio_serial::new(port_name, baud_rate);
+    use tokio_serial::{DataBits, Parity, StopBits};
+
+    let data_bits = match opts.data_bits {
+        5 => DataBits::Five,
+        6 => DataBits::Six,
+        7 => DataBits::Seven,
+        _ => DataBits::Eight,
+    };
+    let stop_bits = match opts.stop_bits {
+        2 => StopBits::Two,
+        _ => StopBits::One,
+    };
+    let parity = match opts.parity_mode {
+        1 => Parity::Odd,
+        2 => Parity::Even,
+        _ => Parity::None,
+    };
+
+    let builder = tokio_serial::new(&opts.port_name, opts.baud_rate)
+        .data_bits(data_bits)
+        .stop_bits(stop_bits)
+        .parity(parity);
     let serial = tokio_serial::SerialStream::open(&builder)?;
     io_util::join(stream, serial).await;
     Ok(())
 }
 
 #[cfg(not(feature = "serial"))]
-pub async fn join_serial_port<S>(_stream: S, _port_name: &str, _baud_rate: u32) -> Result<()>
+pub async fn join_serial_port<S>(
+    _stream: S,
+    _opts: &crate::models::ConnectSerialPort,
+) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {

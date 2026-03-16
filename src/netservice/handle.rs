@@ -1,5 +1,7 @@
 use crate::config;
 use crate::models::*;
+#[cfg(feature = "p2p")]
+use crate::netservice::p2p;
 use crate::netservice::{conn, login, service};
 use crate::protocol;
 use crate::services::gateway_manager::get_gateway_manager;
@@ -41,8 +43,9 @@ pub fn handle_stream_boxed(
                 conn::join_udp(stream, &m.target_ip, m.target_port).await?;
             }
             Message::ConnectSerialPort(m) => {
-                tracing::info!("Serial port connection: {}", m.port_name);
-                conn::join_serial_port(stream, &m.port_name, m.baud_rate).await?;
+                tracing::info!("Serial port: {} @ {}bps ({}-{}-{})",
+                    m.port_name, m.baud_rate, m.data_bits, m.stop_bits, m.parity_mode);
+                conn::join_serial_port(stream, &m).await?;
             }
             Message::ConnectWs(m) => {
                 tracing::info!("WebSocket connection: {}", m.target_url);
@@ -75,11 +78,61 @@ pub fn handle_stream_boxed(
                 let pong = Message::Pong(Pong {});
                 protocol::write_msg(&mut stream, &pong).await?;
             }
-            Message::ReqNewP2PCtrlAsServer(_) => {
-                tracing::warn!("P2P as server not yet implemented in Rust version");
+            Message::ReqNewP2PCtrlAsServer(m) => {
+                #[cfg(feature = "p2p")]
+                {
+                    tracing::info!("P2P as server: peer {}:{}", m.external_ip, m.external_port);
+                    let token_model = _token_model.clone();
+                    let token = token_str.clone();
+                    tokio::spawn(async move {
+                        let Some(tm) = token_model else {
+                            tracing::warn!("P2P as server: token not available");
+                            return;
+                        };
+                        match p2p::make_p2p_session_as_server(stream, &m, &tm).await {
+                            Ok(mut connection) => {
+                                yamux_accept_loop(&mut connection, &token).await;
+                            }
+                            Err(e) => {
+                                tracing::error!("P2P server session failed: {}", e);
+                            }
+                        }
+                    });
+                    return Ok(());
+                }
+                #[cfg(not(feature = "p2p"))]
+                {
+                    let _ = m;
+                    tracing::warn!("P2P not compiled (enable 'p2p' feature)");
+                }
             }
-            Message::ReqNewP2PCtrlAsClient(_) => {
-                tracing::warn!("P2P as client not yet implemented in Rust version");
+            Message::ReqNewP2PCtrlAsClient(m) => {
+                #[cfg(feature = "p2p")]
+                {
+                    tracing::info!("P2P as client: peer {}:{}", m.external_ip, m.external_port);
+                    let token_model = _token_model.clone();
+                    let token = token_str.clone();
+                    tokio::spawn(async move {
+                        let Some(tm) = token_model else {
+                            tracing::warn!("P2P as client: token not available");
+                            return;
+                        };
+                        match p2p::make_p2p_session_as_client(stream, &m, &tm).await {
+                            Ok(mut connection) => {
+                                yamux_accept_loop(&mut connection, &token).await;
+                            }
+                            Err(e) => {
+                                tracing::error!("P2P client session failed: {}", e);
+                            }
+                        }
+                    });
+                    return Ok(());
+                }
+                #[cfg(not(feature = "p2p"))]
+                {
+                    let _ = m;
+                    tracing::warn!("P2P not compiled (enable 'p2p' feature)");
+                }
             }
             Message::CheckStatusRequest(m) => {
                 let (code, message) = match m.r#type.as_str() {

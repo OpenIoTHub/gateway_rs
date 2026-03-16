@@ -465,30 +465,52 @@ async fn get_public_ipv6() -> Option<String> {
 
 // ======================== TUN/TAP ========================
 
+#[derive(serde::Deserialize)]
+struct TunTapIpConfig {
+    #[serde(default)]
+    ip: String,
+    #[serde(default)]
+    mask: String,
+}
+
+fn parse_tuntap_ip(config_str: &str, default_ip: &str, default_mask: &str) -> (String, String) {
+    if config_str.is_empty() {
+        return (default_ip.to_string(), default_mask.to_string());
+    }
+    match serde_json::from_str::<TunTapIpConfig>(config_str) {
+        Ok(cfg) => {
+            let ip = if cfg.ip.is_empty() { default_ip.to_string() } else { cfg.ip };
+            let mask = if cfg.mask.is_empty() { default_mask.to_string() } else { cfg.mask };
+            (ip, mask)
+        }
+        Err(_) => (default_ip.to_string(), default_mask.to_string()),
+    }
+}
+
 #[cfg(feature = "tuntap")]
-async fn new_tap<S>(stream: S, _service: &NewService) -> Result<()>
+async fn new_tap<S>(stream: S, service: &NewService) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let (ip, mask) = parse_tuntap_ip(&service.config, "192.168.69.1", "255.255.255.0");
+    tracing::info!(ip = %ip, mask = %mask, "creating TAP interface");
     let device = tun_rs::DeviceBuilder::new()
-        .ipv4("192.168.69.1", "255.255.255.0", None)
+        .ipv4(ip, mask, None)
         .build_async()?;
-
-    tracing::info!("TAP interface created");
 
     tun_device_bridge(stream, device).await
 }
 
 #[cfg(feature = "tuntap")]
-async fn new_tun<S>(stream: S, _service: &NewService) -> Result<()>
+async fn new_tun<S>(stream: S, service: &NewService) -> Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
+    let (ip, mask) = parse_tuntap_ip(&service.config, "10.0.0.1", "255.255.255.0");
+    tracing::info!(ip = %ip, mask = %mask, "creating TUN interface");
     let device = tun_rs::DeviceBuilder::new()
-        .ipv4("10.0.0.1", "255.255.255.0", None)
+        .ipv4(ip, mask, None)
         .build_async()?;
-
-    tracing::info!("TUN interface created");
 
     tun_device_bridge(stream, device).await
 }

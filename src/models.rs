@@ -312,6 +312,28 @@ pub struct RemoteNetInfo {
     pub external_port: u16,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OK {}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProtocolError {
+    #[serde(rename = "Code")]
+    pub code: i32,
+    #[serde(rename = "Message")]
+    pub message: String,
+}
+
+/// Matches Go's `net.UDPAddr` JSON serialization format.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NetUDPAddr {
+    #[serde(rename = "IP")]
+    pub ip: String,
+    #[serde(rename = "Port")]
+    pub port: u16,
+    #[serde(default, rename = "Zone")]
+    pub zone: String,
+}
+
 // ======================== Protocol Message Enum ========================
 
 #[derive(Debug)]
@@ -339,6 +361,9 @@ pub enum Message {
     DeleteGatewayJwt(DeleteGatewayJwt),
     GetMyUDPPublicAddr(GetMyUDPPublicAddr),
     RemoteNetInfo(RemoteNetInfo),
+    OK(OK),
+    ProtocolError(ProtocolError),
+    NetUDPAddr(NetUDPAddr),
 }
 
 impl Message {
@@ -367,6 +392,9 @@ impl Message {
             Self::DeleteGatewayJwt(_) => "models.DeleteGatewayJwt",
             Self::GetMyUDPPublicAddr(_) => "models.GetMyUDPPublicAddr",
             Self::RemoteNetInfo(_) => "models.RemoteNetInfo",
+            Self::OK(_) => "models.OK",
+            Self::ProtocolError(_) => "models.Error",
+            Self::NetUDPAddr(_) => "net.UDPAddr",
         }
     }
 
@@ -395,6 +423,9 @@ impl Message {
             Self::DeleteGatewayJwt(v) => serde_json::to_vec(v),
             Self::GetMyUDPPublicAddr(v) => serde_json::to_vec(v),
             Self::RemoteNetInfo(v) => serde_json::to_vec(v),
+            Self::OK(v) => serde_json::to_vec(v),
+            Self::ProtocolError(v) => serde_json::to_vec(v),
+            Self::NetUDPAddr(v) => serde_json::to_vec(v),
         }
     }
 
@@ -439,6 +470,9 @@ impl Message {
                 Self::GetMyUDPPublicAddr(serde_json::from_slice(json_bytes)?)
             }
             "models.RemoteNetInfo" => Self::RemoteNetInfo(serde_json::from_slice(json_bytes)?),
+            "models.OK" => Self::OK(serde_json::from_slice(json_bytes)?),
+            "models.Error" => Self::ProtocolError(serde_json::from_slice(json_bytes)?),
+            "net.UDPAddr" => Self::NetUDPAddr(serde_json::from_slice(json_bytes)?),
             _ => anyhow::bail!("unsupported message type: {}", type_str),
         };
         Ok(msg)

@@ -4,72 +4,52 @@
 
 ---
 
-## 1. P2P / KCP 连接
+## ~~1. P2P / KCP 连接~~ ✅ 已实现
 
-**优先级**：高
-**涉及文件**：`src/netservice/handle.rs` (行 76-81)
+**状态**：已完成
+**涉及文件**：`src/netservice/p2p.rs`、`src/netservice/handle.rs`
 
-Go 版通过 `github.com/OpenIoTHub/utils/v2/net/p2p/gateway` 实现了基于 KCP 协议的 P2P 打洞连接，包括：
+基于 `tokio_kcp` crate 实现了完整的 P2P/KCP 连接功能：
 
-- `ReqNewP2PCtrlAsServer`：作为 listener 从 UDP 打洞获取 KCP 连接
-- `ReqNewP2PCtrlAsClient`：作为 dial 方式创建 KCP 连接
+- `ReqNewP2PCtrlAsServer`：作为 listener，UDP 打洞后启动 KCP 监听，接受连接并建立 yamux 会话
+- `ReqNewP2PCtrlAsClient`：作为 dial 方，UDP 打洞后主动发起 KCP 连接，建立 yamux 会话
+- 通过云服务器 UDP API 获取外网地址
+- 向对端发送 hole-punch 数据包完成 NAT 穿透
+- KCP 连接建立后进行 Ping/Pong 握手
+- 在 KCP 之上建立 yamux 多路复用会话
+- 通过 `p2p` feature flag 控制（默认启用）
 
-当前 Rust 版仅打印警告日志，且未关闭 stream（可能导致连接泄漏）：
+**已知限制**：
 
-```rust
-Message::ReqNewP2PCtrlAsServer(_) => {
-    tracing::warn!("P2P as server not yet implemented in Rust version");
-}
-Message::ReqNewP2PCtrlAsClient(_) => {
-    tracing::warn!("P2P as client not yet implemented in Rust version");
-}
-```
-
-**实现建议**：
-
-- 调研 Rust 的 KCP 实现（如 `tokio-kcp`、`kcp` crate）
-- 需要实现 UDP 打洞协商
-- 在打洞成功后建立 yamux session 进行复用
-- 打洞失败时应显式关闭 stream，避免连接挂起
+- `tokio_kcp` 不支持 FEC（前向纠错），Go 版 `kcp-go` 使用 `dataShards=10, parityShards=3`。跨语言 P2P 时可能需要匹配 FEC 配置或禁用。
 
 ---
 
-## 2. 串口连接完整参数支持
+## ~~2. 串口连接完整参数支持~~ ✅ 已实现
 
-**优先级**：中
-**涉及文件**：`src/netservice/conn.rs` (行 192-201)
+**状态**：已完成
+**涉及文件**：`src/netservice/conn.rs`、`src/netservice/handle.rs`
 
-Go 版使用 `serial.OpenOptions(*m)` 完整消费了 `ConnectSerialPort` 的所有参数（`DataBits`、`StopBits`、`ParityMode`）。Rust 版 `models.rs` 中已定义这些字段，但 `join_serial_port` 仅使用 `port_name` 和 `baud_rate`，忽略了 `data_bits`、`stop_bits`、`parity_mode`。
+`join_serial_port` 现在接收完整的 `&ConnectSerialPort` 结构体，支持所有串口参数：
 
-当前实现：
-
-```rust
-pub async fn join_serial_port<S>(stream: S, port_name: &str, baud_rate: u32) -> Result<()> {
-    let builder = tokio_serial::new(port_name, baud_rate);
-    let serial = tokio_serial::SerialStream::open(&builder)?;
-    // ...
-}
-```
-
-**实现建议**：
-
-- 修改 `join_serial_port` 签名，接收 `&ConnectSerialPort` 结构体
-- 使用 `tokio_serial::SerialPortBuilderExt` 设置 `data_bits`、`stop_bits`、`parity`
-- 将 Go 的 `ParityMode` 枚举值映射到 `tokio_serial::Parity`
+- `data_bits`：5/6/7/8（默认 8）
+- `stop_bits`：1/2（默认 1）
+- `parity_mode`：0=None / 1=Odd / 2=Even（默认 None）
 
 ---
 
-## 3. TAP/TUN IP 配置动态化
+## ~~3. TAP/TUN IP 配置动态化~~ ✅ 已实现
 
-**优先级**：中
-**涉及文件**：`src/netservice/service.rs` (行 468-494)
+**状态**：已完成
+**涉及文件**：`src/netservice/service.rs`
 
-Go 版从 `NewService.Config` 中解析 IP 地址和子网掩码，并按平台调用不同的系统命令配置接口（`ip addr` / `ifconfig` / `netsh`）。Rust 版 IP 地址固定硬编码为 `192.168.69.1/24`（TAP）和 `10.0.0.1/24`（TUN），未从配置中读取。
+TAP/TUN 接口现在支持从 `NewService.config` JSON 中解析 IP 地址和子网掩码：
 
-**实现建议**：
+```json
+{"ip": "192.168.69.1", "mask": "255.255.255.0"}
+```
 
-- 解析 `NewService.config` JSON 提取 IP 地址和子网掩码
-- 使用 `tun_rs::DeviceBuilder` 的 `.ipv4(ip, mask, gateway)` 动态配置
+当 config 为空或解析失败时，自动回退到默认值（TAP: `192.168.69.1/24`，TUN: `10.0.0.1/24`）。
 
 ---
 
@@ -78,7 +58,7 @@ Go 版从 `NewService.Config` 中解析 IP 地址和子网掩码，并按平台�
 **优先级**：低（Go 版同样未实现）
 **涉及文件**：`src/netservice/handle.rs`
 
-协议层已定义 `GetMyUDPPublicAddr` 和 `RemoteNetInfo` 消息类型（`src/models.rs` 行 300-313），但 handle 层未匹配处理，落入 `other => tracing::warn!(...)` 分支。
+协议层已定义 `GetMyUDPPublicAddr` 和 `RemoteNetInfo` 消息类型（`src/models.rs`），但 handle 层未匹配处理，落入 `other => tracing::warn!(...)` 分支。
 
 **实现建议**：
 

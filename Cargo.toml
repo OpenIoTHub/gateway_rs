@@ -62,13 +62,15 @@ bollard = { version = "0.18", optional = true }
 tokio-serial = { version = "5", optional = true }
 russh = { version = "0.56", default-features = false, features = ["ring"], optional = true }
 tun-rs = { version = "2", features = ["async", "tokio"], optional = true }
+tokio_kcp = { version = "0.9", optional = true }
 
 [build-dependencies]
 tonic-build = "0.12"
 
 [features]
-default = ["docker", "ssh", "tuntap"]
+default = ["docker", "ssh", "tuntap", "p2p"]
 docker = ["dep:bollard"]
 serial = ["dep:tokio-serial"]
 ssh = ["dep:russh"]
 tuntap = ["dep:tun-rs"]
+p2p = ["dep:tokio_kcp"]
