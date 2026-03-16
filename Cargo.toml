@@ -1,0 +1,67 @@
+[package]
+name = "gateway-rs"
+version = "0.1.0"
+edition = "2021"
+description = "OpenIoTHub Gateway - Rust implementation"
+license = "MIT"
+repository = "https://github.com/OpenIoTHub/gateway-rs"
+keywords = ["iot", "gateway", "nat", "remote-control"]
+categories = ["network-programming"]
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+tokio-native-tls = "0.3"
+native-tls = "0.2"
+futures = "0.3"
+bytes = "1"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+uuid = { version = "1", features = ["v4"] }
+jsonwebtoken = "9"
+clap = { version = "4", features = ["derive", "env"] }
+
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+
+anyhow = "1"
+thiserror = "2"
+
+yamux = "0.13"
+
+axum = "0.8"
+tower = "0.5"
+
+qrcode = "0.14"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+sysinfo = "0.33"
+mdns-sd = "0.12"
+
+tokio-tungstenite = { version = "0.26", features = ["native-tls"] }
+
+tonic = { version = "0.12", features = ["tls", "tls-native-roots"] }
+tonic-reflection = "0.12"
+prost = "0.13"
+
+base64 = "0.22"
+url = "2"
+socket2 = "0.5"
+hostname = "0.4"
+
+bollard = { version = "0.18", optional = true }
+tokio-serial = { version = "5", optional = true }
+russh = { version = "0.56", default-features = false, features = ["ring"], optional = true }
+
+[build-dependencies]
+tonic-build = "0.12"
+
+[features]
+default = ["docker", "ssh"]
+docker = ["dep:bollard"]
+serial = ["dep:tokio-serial"]
+ssh = ["dep:russh"]

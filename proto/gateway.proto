@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package pb;
+
+import "google/protobuf/empty.proto";
+
+service GatewayLoginManager {
+    rpc CheckGatewayLoginStatus(google.protobuf.Empty) returns (LoginResponse);
+    rpc LoginServerByToken(Token) returns (LoginResponse);
+}
+
+message Token {
+    string Value = 1;
+}
+
+message LoginResponse {
+    int32 Code = 1;
+    string Message = 2;
+    bool LoginStatus = 3;
+}

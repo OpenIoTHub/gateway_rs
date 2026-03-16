@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package pb;
+
+import "google/protobuf/empty.proto";
+
+service PublicApi {
+    rpc GenerateJwtQRCodePair(google.protobuf.Empty) returns (JwtQRCodePair);
+}
+
+message JwtQRCodePair {
+    string GatewayJwt = 1;
+    string QRCodeForMobileAdd = 2;
+}
