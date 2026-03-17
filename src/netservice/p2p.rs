@@ -35,9 +35,12 @@ async fn get_external_addr(
     socket: &UdpSocket,
     token: &TokenClaims,
 ) -> Result<SocketAddr> {
-    let api_addr: SocketAddr = format!("{}:{}", token.host, token.udp_api_port)
-        .parse()
-        .map_err(|e| anyhow::anyhow!("invalid UDP API addr: {}", e))?;
+    let host_port = format!("{}:{}", token.host, token.udp_api_port);
+    let api_addr: SocketAddr = tokio::net::lookup_host(&host_port)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to resolve UDP API addr '{}': {}", host_port, e))?
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("DNS resolved no addresses for '{}'", host_port))?;
 
     socket.send_to(GET_IP_PORT_PACKET, api_addr).await?;
 
