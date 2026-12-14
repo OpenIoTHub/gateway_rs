@@ -1,83 +1,85 @@
 # gateway-rs
 
-[OpenIoTHub](https://github.com/OpenIoTHub) 网关的 Rust 版本，是 [gateway-go](https://github.com/OpenIoTHub/gateway-go) 的完整重写，与 Go 版本保持线协议兼容。
+[简体中文](README.zh-CN.md)
+
+Rust version of the [OpenIoTHub](https://github.com/OpenIoTHub) gateway. It is a complete rewrite of [gateway-go](https://github.com/OpenIoTHub/gateway-go) and stays wire-compatible with the Go version.
 
 [![crates.io](https://img.shields.io/crates/v/gateway-rs.svg)](https://crates.io/crates/gateway-rs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
 
-## 功能特性
+## Features
 
-- JWT Token 登录 OpenIoTHub 服务器
-- 首次运行自动获取 Token 并展示二维码供手机扫码绑定
-- 多协议端口转发：TCP / TLS / UDP / WebSocket / WSS / SSH / 串口
-- TUN/TAP 虚拟网络接口（跨平台）
-- mDNS 服务发现与网关注册
-- TCP 端口扫描
-- 组播 UDP 监听转发
-- 系统状态信息采集（CPU、内存、磁盘、网络）
-- IPv6 P2P 直连
-- HTTP 管理界面与二维码展示
-- gRPC 管理服务（登录状态查询 / Token 登录 / Reflection）
-- Docker 容器服务发现
-- yamux 多路复用（与 Go 版本 wire-compatible）
+- Log in to the OpenIoTHub server with a JWT token
+- On first run, obtain a token automatically and show a QR code so a phone can scan it to bind
+- Multi-protocol port forwarding: TCP / TLS / UDP / WebSocket / WSS / SSH / serial
+- TUN/TAP virtual network interfaces (cross-platform)
+- mDNS service discovery and gateway registration
+- TCP port scanning
+- Multicast UDP listen and forward
+- System status collection (CPU, memory, disk, network)
+- IPv6 P2P direct connection
+- HTTP admin UI and QR code display
+- gRPC admin service (login-status query / token login / reflection)
+- Docker container discovery
+- yamux multiplexing (wire-compatible with the Go version)
 
 ---
 
-## 环境要求
+## Requirements
 
 - **Rust** >= 1.75（2021 edition）
-- **protoc**（Protocol Buffers 编译器，编译时需要）
-- TUN/TAP 功能需要管理员/root 权限
+- **protoc** (Protocol Buffers compiler, required at build time)
+- TUN/TAP requires administrator/root privileges
 
 ---
 
-## 快速开始
+## Quick start
 
-### 从 crates.io 安装
+### Install from crates.io
 
 ```bash
 cargo install gateway-rs
 gateway-rs
 ```
 
-### 从源码编译
+### Build from source
 
 ```bash
 cd gateway_rs
 cargo build --release
 ```
 
-编译产物位于 `target/release/gateway-rs`。
+The build output is at `target/release/gateway-rs`.
 
-### 运行
+### Run
 
 ```bash
-# 默认启动（使用配置文件，首次运行自动创建并自动登录）
+# default start (use the config file; the first run creates it and logs in automatically)
 ./target/release/gateway-rs
 
-# 使用 Token 登录
+# log in with a token
 ./target/release/gateway-rs -t <your-gateway-token>
 
-# 指定配置文件路径
+# set the config file path
 ./target/release/gateway-rs -c /path/to/gateway-go.yaml
 
-# 初始化配置文件（不启动服务）
+# initialize the config file (do not start the service)
 ./target/release/gateway-rs init
 
-# 初始化到指定路径
+# initialize at a given path
 ./target/release/gateway-rs init -c /etc/gateway-go/gateway-go.yaml
 
-# 测试命令是否可用
+# check that the command runs
 ./target/release/gateway-rs test
 ```
 
-启动后，网关会在终端打印 OpenIoTHub Logo 和版本号。如果没有已保存的 Token，会自动向云端申请并展示二维码，用 [云亿连 App](https://www.iothub.cloud) 扫码即可绑定。
+After startup the gateway prints the OpenIoTHub logo and version in the terminal. If no token is saved, it requests one from the cloud and shows a QR code. Scan it with the [OpenIoTHub app](https://www.iothub.cloud) to bind.
 
 ---
 
-## 命令行参数
+## Command-line arguments
 
 ```
 Usage: gateway-rs [OPTIONS] [COMMAND]
@@ -97,9 +99,9 @@ Options:
 
 ---
 
-## 配置文件
+## Config file
 
-默认配置文件名为 `gateway-go.yaml`（与 Go 版共用同一格式），首次运行时自动创建。
+The default config file is named `gateway-go.yaml` (the same format as the Go version) and is created on first run.
 
 ```yaml
 gatewayuuid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -110,68 +112,68 @@ http_service_port: 34323
 loginwithtokenmap: {}
 ```
 
-### 配置说明
+### Config fields
 
-| 字段 | 类型 | 默认值 | 说明 |
+| Field | Type | Default | Description |
 |------|------|--------|------|
-| `gatewayuuid` | string | 自动生成 | 网关 UUID，长度不足 35 位时会重新生成 |
-| `logconfig.enablestdout` | bool | `true` | 是否将日志输出到终端 |
-| `logconfig.logfilepath` | string | `""` | 日志文件路径，为空则不写文件 |
-| `http_service_port` | number | `34323` | HTTP 管理界面端口 |
-| `loginwithtokenmap` | map | `{}` | 已登录服务器的 Token 映射（RunId -> JWT Token） |
+| `gatewayuuid` | string | auto-generated | gateway UUID; regenerated when shorter than 35 characters |
+| `logconfig.enablestdout` | bool | `true` | whether to write logs to the terminal |
+| `logconfig.logfilepath` | string | `""` | log file path; empty means do not write a file |
+| `http_service_port` | number | `34323` | HTTP admin UI port |
+| `loginwithtokenmap` | map | `{}` | token map of servers already logged in (RunId -> JWT token) |
 
-### 配置文件路径查找顺序
+### Config file path lookup order
 
-1. `-c` / `--config` 命令行参数
-2. `GatewayConfigFilePath` 环境变量
-3. `$SNAP_USER_DATA/gateway-go.yaml`（Snap 环境）
-4. `./gateway-go.yaml`（当前目录）
+1. `-c` / `--config` command-line arguments
+2. `GatewayConfigFilePath` environment variable
+3. `$SNAP_USER_DATA/gateway-go.yaml` (Snap environment)
+4. `./gateway-go.yaml` (current directory)
 
 ---
 
-## 环境变量
+## Environment variables
 
-| 变量名 | 说明 |
+| Name | Description |
 |--------|------|
-| `GatewayLoginToken` | 直接指定登录 Token（优先级高于配置文件） |
-| `GatewayConfigFilePath` | 指定配置文件路径 |
-| `SNAP_USER_DATA` | Snap 应用数据目录（自动拼接配置文件路径） |
-| `RUST_LOG` | 日志级别，如 `info`、`debug`、`gateway_rs=debug` |
+| `GatewayLoginToken` | set the login token directly (takes priority over the config file) |
+| `GatewayConfigFilePath` | config file path |
+| `SNAP_USER_DATA` | Snap application data directory (the config file path is appended) |
+| `RUST_LOG` | log level, for example `info`, `debug`, `gateway_rs=debug` |
 
-示例：
+Example:
 
 ```bash
-# 通过环境变量启动
+# start via an environment variable
 GatewayLoginToken=eyJhbGci... ./target/release/gateway-rs
 
-# 指定配置文件
+# set the config file
 GatewayConfigFilePath=/etc/gateway-go/gateway-go.yaml ./target/release/gateway-rs
 
-# 开启 debug 日志
+# turn on debug logs
 RUST_LOG=debug ./target/release/gateway-rs
 ```
 
 ---
 
-## Docker 部署
+## Docker
 
-### 构建镜像
+### Build the image
 
 ```bash
 docker build -t gateway-rs .
 ```
 
-### 运行容器
+### Run a container
 
 ```bash
-# 基本运行（自动登录模式）
+# basic run (automatic login)
 docker run -d \
   --name gateway-rs \
   -p 34323:34323 \
   -p 55443:55443 \
   gateway-rs
 
-# 使用 Token 登录
+# log in with a token
 docker run -d \
   --name gateway-rs \
   -e GatewayLoginToken=eyJhbGci... \
@@ -179,7 +181,7 @@ docker run -d \
   -p 55443:55443 \
   gateway-rs
 
-# 挂载配置文件持久化
+# mount the config file so it persists
 docker run -d \
   --name gateway-rs \
   -p 34323:34323 \
@@ -187,7 +189,7 @@ docker run -d \
   -v /path/to/gateway-go.yaml:/root/gateway-go.yaml \
   gateway-rs -c /root/gateway-go.yaml
 
-# 启用 Docker 容器服务发现（需要挂载 docker.sock）
+# enable Docker container discovery (docker.sock must be mounted)
 docker run -d \
   --name gateway-rs \
   -p 34323:34323 \
@@ -196,42 +198,42 @@ docker run -d \
   gateway-rs
 ```
 
-### 端口说明
+### Ports
 
-| 端口 | 协议 | 说明 |
+| Port | Protocol | Description |
 |------|------|------|
-| `34323` | HTTP | 管理界面与二维码展示 |
-| `55443` | gRPC | 网关管理服务（登录状态查询 / Token 登录） |
+| `34323` | HTTP | admin UI and QR code display |
+| `55443` | gRPC | gateway admin service (login-status query / token login) |
 
 ---
 
-## systemd 部署
+## systemd
 
-将二进制文件复制到系统路径，并安装 service 文件：
+Copy the binary onto the system path and install the service file:
 
 ```bash
-# 安装二进制
+# install the binary
 sudo cp target/release/gateway-rs /usr/local/bin/
 
-# 创建配置目录并初始化
+# create the config directory and initialize
 sudo mkdir -p /etc/gateway-go
 sudo gateway-rs init -c /etc/gateway-go/gateway-go.yaml
 
-# 安装 systemd service
+# install the systemd service
 sudo cp systemd/gateway-rs.service /etc/systemd/system/
 
-# 启动并设为开机自启
+# start and enable at boot
 sudo systemctl daemon-reload
 sudo systemctl enable --now gateway-rs
 
-# 查看运行状态
+# check the running status
 sudo systemctl status gateway-rs
 
-# 查看日志
+# view logs
 sudo journalctl -u gateway-rs -f
 ```
 
-如需使用 Token 登录，可在 service 文件中添加环境变量：
+To log in with a token, add the environment variable to the service file:
 
 ```ini
 [Service]
@@ -240,84 +242,84 @@ Environment="GatewayLoginToken=eyJhbGci..."
 
 ---
 
-## Feature 开关
+## Feature flags
 
-| Feature | 默认 | 说明 | 依赖 crate |
+| Feature | Default | Description | Crate |
 |---------|------|------|-----------|
-| `docker` | 是 | Docker 容器服务发现 | `bollard` |
-| `ssh` | 是 | SSH PTY 转发 | `russh` |
-| `tuntap` | 是 | TUN/TAP 虚拟网络接口 | `tun-rs` |
-| `serial` | 否 | 串口转发 | `tokio-serial` |
+| `docker` | yes | Docker container discovery | `bollard` |
+| `ssh` | yes | SSH PTY forwarding | `russh` |
+| `tuntap` | yes | TUN/TAP virtual network interface | `tun-rs` |
+| `serial` | no | serial forwarding | `tokio-serial` |
 
 ```bash
-# 编译所有功能
+# build every feature
 cargo build --release --all-features
 
-# 仅核心功能（无 Docker / SSH / TUN）
+# core only (no Docker / SSH / TUN)
 cargo build --release --no-default-features
 
-# 选择性启用
+# enable a subset
 cargo build --release --no-default-features --features "docker,ssh"
 
-# 启用串口支持
+# enable serial support
 cargo build --release --features serial
 ```
 
 ---
 
-## 服务接口
+## Service APIs
 
-### HTTP 接口
+### HTTP
 
-| 路径 | 方法 | 说明 |
+| Path | Method | Description |
 |------|------|------|
-| `/` | GET | 管理首页（显示登录状态与 QR 码链接） |
-| `/DisplayQrHandler` | GET | 返回二维码图片（PNG），供手机扫码绑定网关 |
+| `/` | GET | admin home (shows login status and the QR code link) |
+| `/DisplayQrHandler` | GET | returns a QR code image (PNG) for binding the gateway from a phone |
 
-浏览器访问 `http://<网关IP>:34323/` 可查看网关状态。
+Open `http://<gateway-ip>:34323/` in a browser to see gateway status.
 
-### gRPC 接口
+### gRPC
 
-服务定义见 `proto/gateway.proto`：
+The service is defined in `proto/gateway.proto`:
 
-| 方法 | 说明 |
+| Method | Description |
 |------|------|
-| `CheckGatewayLoginStatus` | 查询网关登录状态 |
-| `LoginServerByToken` | 通过 Token 登录服务器 |
+| `CheckGatewayLoginStatus` | query gateway login status |
+| `LoginServerByToken` | log in to the server with a token |
 
-支持 gRPC Reflection，可使用 grpcurl 等工具直接探索接口：
+gRPC reflection is supported, so tools such as grpcurl can explore the API directly:
 
 ```bash
-# 查看可用服务
+# list available services
 grpcurl -plaintext localhost:55443 list
 
-# 查询登录状态
+# query login status
 grpcurl -plaintext localhost:55443 pb.GatewayLoginManager/CheckGatewayLoginStatus
 
-# 通过 Token 登录
+# log in with a token
 grpcurl -plaintext -d '{"value":"eyJhbGci..."}' \
   localhost:55443 pb.GatewayLoginManager/LoginServerByToken
 ```
 
 ---
 
-## 协议兼容性
+## Protocol compatibility
 
-Rust 版与 Go 版使用完全相同的线上协议，可以直接替换部署：
+The Rust version and the Go version use the same on-the-wire protocol and can replace each other in deployment:
 
-| 协议层 | 说明 |
+| Layer | Description |
 |--------|------|
-| **yamux** | 流多路复用，与 `libp2p/go-yamux` wire-compatible |
-| **msgio** | 消息帧格式：4 字节大端长度前缀 + 载荷 |
-| **消息格式** | 两帧组成：`[len][type_string]` + `[len][json_body]` |
-| **类型标识** | Go 反射类型字符串，如 `models.ConnectTCP` |
-| **配置文件** | 使用相同的 `gateway-go.yaml` 格式，无缝切换 |
+| **yamux** | stream multiplexing, wire-compatible with `libp2p/go-yamux` |
+| **msgio** | message frame format: 4-byte big-endian length prefix + payload |
+| **Message format** | two frames: `[len][type_string]` + `[len][json_body]` |
+| **Type id** | Go reflection type string, for example `models.ConnectTCP` |
+| **Config file** | uses the same `gateway-go.yaml` format, so you can switch without changes |
 
 ---
 
-## 作为库使用
+## Use as a library
 
-gateway-rs 支持以库的形式嵌入其他 Rust 项目：
+gateway-rs can be embedded in other Rust projects as a library:
 
 ```toml
 # Cargo.toml
@@ -331,80 +333,80 @@ use gateway_rs::services::gateway_manager::get_gateway_manager;
 
 #[tokio::main]
 async fn main() {
-    // 添加服务器
+    // add a server
     get_gateway_manager()
         .add_server("your-jwt-token")
         .await
         .unwrap();
 
-    // 启动后台服务（HTTP, gRPC, IPv6 任务）
+    // start background services (HTTP, gRPC, IPv6 tasks)
     gateway_rs::run().await;
 }
 ```
 
 ---
 
-## 项目结构
+## Project layout
 
 ```
 gateway_rs/
-├── Cargo.toml                  # 包管理与依赖配置
-├── build.rs                    # Proto 编译 + Git 信息注入
-├── Dockerfile                  # 多阶段 Docker 构建
+├── Cargo.toml                  # package manifest and dependencies
+├── build.rs                    # proto compile + git info injection
+├── Dockerfile                  # multi-stage Docker build
 ├── README.md
-├── proto/                      # gRPC Proto 文件
+├── proto/                      # gRPC proto files
 │   ├── gateway.proto
 │   └── public_api.proto
-├── systemd/                    # systemd 服务文件
+├── systemd/                    # systemd service file
 │   └── gateway-rs.service
-├── docs/                       # 详细文档
-│   ├── unimplemented-features.md   # 未实现功能清单
-│   ├── optimization-suggestions.md # 优化建议
-│   └── go-rs-comparison.md         # Go/Rust 功能对照表
+├── docs/                       # detailed docs
+│   ├── unimplemented-features.md   # unimplemented features
+│   ├── optimization-suggestions.md # optimization suggestions
+│   └── go-rs-comparison.md         # Go/Rust feature comparison
 └── src/
-    ├── main.rs                 # CLI 入口
-    ├── lib.rs                  # 库入口
-    ├── config.rs               # 配置管理（读写 + 全局状态）
-    ├── models.rs               # 协议消息定义
-    ├── protocol.rs             # 消息帧编解码
-    ├── io_util.rs              # 双向流复制
-    ├── chans.rs                # 异步通道（IPv6 任务）
-    ├── info.rs                 # 版本与构建信息
-    ├── register.rs             # 本地服务注册
-    ├── tasks.rs                # 后台任务（IPv6 P2P）
-    ├── services/               # 业务层
-    │   ├── gateway_manager.rs  # 多会话管理
-    │   ├── server_session.rs   # 单会话（心跳重连）
-    │   ├── startup.rs          # 启动流程
-    │   ├── autosetup.rs        # 自动登录
-    │   └── http_handler.rs     # HTTP 页面与二维码
-    ├── netservice/             # 网络服务层
-    │   ├── handle.rs           # 消息分发
-    │   ├── login.rs            # 服务器登录
-    │   ├── conn.rs             # 连接转发（TCP/UDP/WS/SSH/串口）
-    │   └── service.rs          # 服务处理（mDNS/扫描/系统状态/TUN）
-    ├── client/                 # 客户端服务
-    │   ├── http_server.rs      # HTTP 服务器（Axum）
-    │   ├── grpc_server.rs      # gRPC 服务器（Tonic + Reflection）
-    │   └── mdns_register.rs    # mDNS 网关注册
-    └── utils/                  # 工具层
-        ├── qr.rs               # 二维码生成
-        └── docker.rs           # Docker 容器发现
+    ├── main.rs                 # CLI entry
+    ├── lib.rs                  # library entry
+    ├── config.rs               # config (read/write + global state)
+    ├── models.rs               # protocol messages
+    ├── protocol.rs             # message frame codec
+    ├── io_util.rs              # bidirectional stream copy
+    ├── chans.rs                # async channels (IPv6 tasks)
+    ├── info.rs                 # version and build info
+    ├── register.rs             # local service registration
+    ├── tasks.rs                # background tasks (IPv6 P2P)
+    ├── services/               # business layer
+    │   ├── gateway_manager.rs  # multi-session management
+    │   ├── server_session.rs   # single session (heartbeat and reconnect)
+    │   ├── startup.rs          # startup
+    │   ├── autosetup.rs        # automatic login
+    │   └── http_handler.rs     # HTTP page and QR code
+    ├── netservice/             # network service layer
+    │   ├── handle.rs           # message dispatch
+    │   ├── login.rs            # server login
+    │   ├── conn.rs             # connection forwarding (TCP/UDP/WS/SSH/serial)
+    │   └── service.rs          # service handling (mDNS/scan/system status/TUN)
+    ├── client/                 # client services
+    │   ├── http_server.rs      # HTTP server (Axum)
+    │   ├── grpc_server.rs      # gRPC server (Tonic + Reflection)
+    │   └── mdns_register.rs    # mDNS gateway registration
+    └── utils/                  # utilities
+        ├── qr.rs               # QR code generation
+        └── docker.rs           # Docker container discovery
 ```
 
-详细的功能对比与优化建议见 [docs/](docs/) 目录。
+Feature comparison and optimization notes are in the [docs/](docs/) directory.
 
 ---
 
-## 从 Go 版本迁移
+## Migrate from the Go version
 
-如果你正在使用 `gateway-go`，迁移到 Rust 版非常简单：
+If you are using `gateway-go`, moving to the Rust version is straightforward:
 
-1. 编译或安装 `gateway-rs`
-2. 直接使用原有的 `gateway-go.yaml` 配置文件
-3. 用相同参数启动：`gateway-rs -c /path/to/gateway-go.yaml`
+1. Build or install `gateway-rs`
+2. Keep using the existing `gateway-go.yaml` config file
+3. Start with the same arguments: `gateway-rs -c /path/to/gateway-go.yaml`
 
-两个版本使用相同的配置格式和线上协议，可以无缝切换。
+The two versions use the same config format and wire protocol, so you can switch between them.
 
 ---
 
